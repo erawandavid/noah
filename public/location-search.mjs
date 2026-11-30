@@ -8,7 +8,7 @@ function getMatches(locations, query) {
   const words = text.split(" ");
   return locations.flatMap((location) => {
     const name = normalize(location.name);
-    const haystack = normalize(`${location.name} ${location.district} ${location.city}`);
+    const haystack = normalize([location.name, location.district, location.city, location.address, location.aliases].filter(Boolean).join(" "));
     if (!words.every((word) => haystack.includes(word))) return [];
     const rank = name === text ? 0 : name.startsWith(text) ? 1 : name.includes(text) ? 2 : 3;
     return [{ location, rank }];
@@ -23,8 +23,10 @@ export function setupLocationSearch(root, locations, onChoose) {
   const list = root.querySelector("#location-results");
   const empty = root.querySelector("#location-empty");
   const status = root.querySelector("#location-status");
+  const searchButton = root.querySelector("button");
   let matches = [];
   let active = -1;
+  let pending;
 
   function setActive(index) {
     active = index;
@@ -36,8 +38,8 @@ export function setupLocationSearch(root, locations, onChoose) {
     } else input.removeAttribute("aria-activedescendant");
   }
 
-  function show() {
-    matches = getMatches(locations, input.value);
+  function show(results = getMatches(locations, input.value), message = "Tekan Enter atau tombol cari untuk mencari nama tempat di Jabodetabek.") {
+    matches = results;
     list.replaceChildren(...matches.map((location, index) => {
       const option = document.createElement("div");
       const title = document.createElement("strong");
@@ -47,19 +49,23 @@ export function setupLocationSearch(root, locations, onChoose) {
       option.setAttribute("role", "option");
       option.className = "search-option";
       title.textContent = location.name;
-      subtitle.textContent = `${location.district}, ${location.city}${location.monitored ? " · Pantauan" : ""}`;
+      subtitle.textContent = (location.address ?? `${location.district}, ${location.city}`) + (location.monitored ? " · Pantauan" : "");
       option.append(title, subtitle);
       return option;
     }));
     setActive(-1);
     list.hidden = matches.length === 0;
     empty.hidden = matches.length > 0;
-    status.textContent = matches.length ? `${matches.length} kelurahan ditampilkan.` : empty.textContent;
+    empty.textContent = message;
+    status.textContent = matches.length ? `${matches.length} hasil ditampilkan.` : message;
     menu.hidden = false;
     input.setAttribute("aria-expanded", "true");
   }
 
   function close() {
+    pending?.abort();
+    pending = undefined;
+    searchButton.disabled = false;
     menu.hidden = true;
     input.setAttribute("aria-expanded", "false");
     setActive(-1);
@@ -71,12 +77,36 @@ export function setupLocationSearch(root, locations, onChoose) {
     input.value = location.name;
     close();
     onChoose(location);
-    status.textContent = location.monitored ? `${location.name} dipilih.` : `${location.name} di luar wilayah pantauan.`;
+    status.textContent = `${location.name} dipilih.`;
   }
 
-  input.addEventListener("focus", show);
-  input.addEventListener("input", show);
-  input.addEventListener("blur", close);
+  async function searchOnline() {
+    const query = input.value.trim();
+    if (pending || normalize(query).length < 3) return;
+    const controller = new AbortController();
+    pending = controller;
+    searchButton.disabled = true;
+    show([], "Mencari nama tempat…");
+    try {
+      const response = await fetch(`/api/places?${new URLSearchParams({ q: query })}`, { signal: controller.signal });
+      if (!response.ok) throw new Error(`Status ${response.status}`);
+      const { results } = await response.json();
+      if (!controller.signal.aborted) show(results, "Tempat belum ditemukan. Coba nama yang lebih spesifik.");
+    } catch {
+      if (!controller.signal.aborted) show(getMatches(locations, query), "Pencarian tempat sementara belum tersedia.");
+    } finally {
+      if (pending === controller) {
+        pending = undefined;
+        searchButton.disabled = false;
+      }
+    }
+  }
+
+  input.addEventListener("focus", () => { if (menu.hidden) show(); });
+  input.addEventListener("input", () => { close(); show(); });
+  root.addEventListener("focusout", (event) => {
+    if (!root.contains(event.relatedTarget)) close();
+  });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     if (event.key === "Escape") {
@@ -93,8 +123,17 @@ export function setupLocationSearch(root, locations, onChoose) {
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (menu.hidden) show();
-      else pick(active < 0 ? 0 : active);
+      if (matches.length) pick(active < 0 ? 0 : active);
+      else searchOnline();
     }
+  });
+  searchButton.addEventListener("click", () => {
+    input.focus();
+    const local = getMatches(locations, input.value);
+    if (local.length) {
+      show(local);
+      if (local.length === 1) pick(0);
+    } else searchOnline();
   });
   list.addEventListener("pointerdown", (event) => event.preventDefault());
   list.addEventListener("click", (event) => {
@@ -105,7 +144,7 @@ export function setupLocationSearch(root, locations, onChoose) {
   return {
     add(nearby) {
       locations.push(...nearby);
-      if (!menu.hidden) show();
+      if (!menu.hidden && !pending) show();
     },
     clear() {
       input.value = "";

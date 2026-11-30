@@ -1,5 +1,7 @@
 import { areas, estimateRisk, levels, observedLevel, scenarios } from "./risk.mjs";
 import { setupLocationSearch } from "./location-search.mjs";
+import { containsPoint } from "./map-geometry.mjs";
+import { campuses } from "./campuses.mjs";
 
 const id = (name) => document.getElementById(name);
 const tabs = [...document.querySelectorAll("[data-mode]")];
@@ -12,13 +14,14 @@ const dateTimeFormat = new Intl.DateTimeFormat("id-ID", {
 
 const state = {
   mode: "scenario", area: "cawang", preset: "upstream", scenario: getScenario("upstream"),
-  cases: [], caseDate: null, forecast: null, liveStatus: "idle", nearby: null,
+  cases: [], caseDate: null, forecast: null, liveStatus: "idle", nearby: null, place: null,
 };
 const layers = new Map();
 const nearbyLayers = new Map();
 const areaButtons = new Map();
 const nearbyStyle = { color: "#859ca9", weight: 1, fillOpacity: 0, opacity: .5 };
 let map;
+let placeMarker;
 
 function focusLayer(layer) {
   if (map && layer) map.fitBounds(layer.getBounds(), { padding: [48, 44], maxZoom: 15, animate: false });
@@ -60,25 +63,60 @@ function styleFor(level, selected) {
 function clearNearby() {
   if (!state.nearby) return;
   const layer = nearbyLayers.get(state.nearby.id);
-  layer.setStyle(nearbyStyle);
-  layer.unbindTooltip();
-  layer.bringToBack();
+  if (layer) {
+    layer.setStyle(nearbyStyle);
+    layer.unbindTooltip();
+    layer.bringToBack();
+  }
   state.nearby = null;
+}
+
+function clearPlace() {
+  placeMarker?.remove();
+  placeMarker = undefined;
+  state.place = null;
 }
 
 function chooseArea(area, fromSearch = false) {
   clearNearby();
+  clearPlace();
   if (!fromSearch) locationSearch.clear();
   state.area = area;
   render();
 }
 
+function choosePlace(location) {
+  clearNearby();
+  clearPlace();
+  state.place = location;
+  const { lat, lon, name } = location;
+  const area = [...layers].find(([, layer]) => containsPoint(layer.feature.geometry, lon, lat))?.[0];
+  if (area) state.area = area;
+  else state.nearby = location;
+
+  if (map) {
+    const position = [lat, lon];
+    map.setView(position, 16, { animate: false });
+    placeMarker = L.circleMarker(position, { radius: 8, color: "#fff", weight: 3, fillColor: "#2156ba", fillOpacity: 1 });
+    const label = document.createElement("span");
+    label.textContent = name;
+    placeMarker.bindTooltip(label, { permanent: true, direction: "top", offset: [0, -8], className: "area-tooltip is-selected" });
+    placeMarker.addTo(map);
+  }
+  render();
+}
+
 function chooseLocation(location) {
+  if (Number.isFinite(location.lat) && Number.isFinite(location.lon)) {
+    choosePlace(location);
+    return;
+  }
   const layer = (location.monitored ? layers : nearbyLayers).get(location.id);
   if (location.monitored) {
     chooseArea(location.id, true);
   } else {
     clearNearby();
+    clearPlace();
     state.nearby = location;
     layer.setStyle({ color: "#52616a", weight: 2, fillColor: "#aab7be", fillOpacity: .3, opacity: 1, dashArray: "4 4" });
     layer.bindTooltip(location.name, { direction: "center", permanent: true, className: "area-tooltip is-selected" });
@@ -120,7 +158,8 @@ async function setupMap() {
     id("map-fit").addEventListener("click", () => { chooseArea(state.area); fit(); });
     map.attributionControl.addAttribution(boundaries.attribution ?? "");
     addMapContext();
-    render();
+    if (state.place) choosePlace(state.place);
+    else render();
   } catch {
     const message = document.createElement("p");
     message.className = "map-error";
@@ -211,9 +250,9 @@ function amount(value, unit) {
 
 function renderSelected(entry) {
   if (state.nearby) {
-    const { name, district, city } = state.nearby;
+    const { name, address, district, city } = state.nearby;
     id("area-title").textContent = name;
-    id("area-district").textContent = `${district}, ${city}`;
+    id("area-district").textContent = address || [district, city].filter(Boolean).join(", ") || "Hasil pencarian tempat";
     renderFlag(id("area-tag"), "unknown", "Di luar pantauan");
     showMetrics([]);
     id("area-reason").textContent = "Pilih kelurahan pantauan untuk melihat estimasi risiko atau riwayat genangan.";
@@ -222,7 +261,7 @@ function renderSelected(entry) {
 
   const area = areas[state.area];
   id("area-title").textContent = area.name;
-  id("area-district").textContent = `${area.district}, Jakarta Timur`;
+  id("area-district").textContent = [state.place?.name, area.district, "Jakarta Timur"].filter(Boolean).join(" · ");
   renderFlag(id("area-tag"), entry?.level ?? "unknown");
 
   if (state.mode === "history") {
@@ -294,6 +333,7 @@ function render() {
       if (selected) layer.bringToFront();
     }
   }
+  placeMarker?.bringToFront();
 }
 
 async function loadForecast() {
@@ -354,9 +394,12 @@ async function loadHistory() {
   }
 }
 
-const locationSearch = setupLocationSearch(id("location-search"), Object.entries(areas).map(([key, area]) => ({
-  id: key, name: area.name, district: area.district, city: "Jakarta Timur", monitored: true,
-})), chooseLocation);
+const locationSearch = setupLocationSearch(id("location-search"), [
+  ...Object.entries(areas).map(([key, area]) => ({
+    id: key, name: area.name, district: area.district, city: "Jakarta Timur", monitored: true,
+  })),
+  ...campuses,
+], chooseLocation);
 setupAreaList();
 render();
 setupMap();

@@ -15,11 +15,11 @@ Buka `http://127.0.0.1:8780/`. Jalankan `npm test` untuk memeriksa aturan risiko
 
 ## Deploy ke Vercel
 
-Impor repositori dengan root directory di folder proyek. `vercel.json` memakai preset **Other**, menjalankan `npm run build` untuk menyalin aset Leaflet dari paket npm, dan menerbitkan folder `public`. Vercel Functions melayani `GET /api/forecast` serta `GET /api/weather-alerts`.
+Impor repositori dengan root directory di folder proyek. `vercel.json` memakai preset **Other**, menjalankan `npm run build` untuk menyalin aset Leaflet dari paket npm, dan menerbitkan folder `public`. Vercel Functions melayani prakiraan, peringatan cuaca, dan pencarian tempat di `/api/`.
 
 ## Mencoba demo
 
-1. Ketik `Cawang` di **Cari kelurahan** dan pilih hasilnya untuk memperbesar lokasi di peta. Pencarian juga memuat 46 kelurahan sekitar, dengan status **Di luar pantauan** saat dipilih.
+1. Ketik `Cawang` atau `BINUS Kemanggisan` di **Cari tempat atau kelurahan**. Pilih hasil untuk memperbesar area atau menandai tempat di peta. Untuk nama tempat lain di Jabodetabek, tekan Enter atau tombol kaca pembesar. Lokasi di luar empat kelurahan pantauan diberi status **Di luar pantauan**.
 2. Pada **Simulasi hujan**, turunkan penggeser hujan hulu untuk melihat perubahan warna. Pilih kelurahan pantauan lain untuk mengatur hujan setempat secara terpisah.
 3. Pada **Riwayat kejadian**, buka 12 April 2025. Cawang menampilkan genangan 10 cm di lokasi tercatat. Kelurahan tanpa catatan pada tanggal itu berwarna abu-abu.
 4. Centang **Bandingkan dengan prakiraan arsip** untuk melihat tingkat risiko dari prakiraan lama di panel detail. Warna peta riwayat tetap menunjukkan kedalaman tercatat.
@@ -28,7 +28,7 @@ Impor repositori dengan root directory di folder proyek. `vercel.json` memakai p
 ## Arsitektur
 
 - `public/index.html`, `styles.css`, dan `app.mjs` menyusun dashboard dan menggambar poligon GeoJSON dengan Leaflet. Mode simulasi dan riwayat menggunakan data yang ikut disimpan bersama aplikasi.
-- `public/location-search.mjs` mencocokkan nama kelurahan, kecamatan, dan kota dari daftar lokal. Pilihan hasil memindahkan peta ke poligon yang sesuai.
+- `public/location-search.mjs` mencocokkan kelurahan dan nama kampus dari daftar lokal. Pencarian yang dikirim ke `GET /api/places` menggunakan Photon dan data OpenStreetMap. Marker tempat mendapat konteks risiko kelurahan jika koordinatnya berada dalam salah satu poligon pantauan.
 - `public/risk.mjs` mendefinisikan kelurahan, skenario, kategori, dan aturan risiko yang digunakan bersama oleh browser dan server.
 - `server.mjs` melayani halaman dan API saat dijalankan secara lokal. Di Vercel, file dalam `api/` menggunakan logika yang sama dari `lib/weather.mjs`. Prakiraan dijumlahkan untuk 24 jam dan disimpan di memori selama 15 menit. Umpan BMKG disimpan selama lima menit.
 - `public/data/areas.geojson` menyimpan batas empat kelurahan. `context.geojson` menyimpan batas wilayah sekitar. `history.json` menyimpan tiga tanggal dengan titik genangan tercatat serta jumlah hujan dari arsip prakiraan.
@@ -48,3 +48,4 @@ Riwayat adalah contoh pemeriksaan kasus, terdiri dari 1 Maret, 12 April, dan 15 
 - [Batas Administrasi Kelurahan DKI Jakarta](https://gis-dpmptsp.jakarta.go.id/arcgis/rest/services/Hosted/Batas_Administrasi_Kelurahan_DKI_Jakarta/FeatureServer/85). Geometri disederhanakan untuk tampilan web.
 - [Rekap Data Kejadian Banjir Jakarta Timur 2025](https://timur.jakarta.go.id/ppid/storage/files/setko-260609-075654-x938X6Z0-REKAP_BANJIR_TAHUN_2025_compressed.pdf).
 - Peta dasar © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+- [Photon](https://github.com/komoot/photon) untuk pencarian nama tempat dan koordinat kampus dari OpenStreetMap. Nama dan alamat kampus dirujuk dari [BINUS University](https://support.binus.ac.id/en/919-1911607/).

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createWeatherHandlers } from "./lib/weather.mjs";
+import { createPlaceHandler } from "./lib/places.mjs";
 
 const publicDir = new URL("./public/", import.meta.url);
 const leafletDir = new URL("./node_modules/leaflet/dist/", import.meta.url);
@@ -12,22 +13,25 @@ const mime = { ".html": "text/html", ".css": "text/css", ".mjs": "text/javascrip
 
 export function createNoahServer(options) {
   const weather = createWeatherHandlers(options);
-  const weatherRoutes = new Map([
+  const apiRoutes = new Map([
     ["/api/forecast", weather.forecast],
     ["/api/weather-alerts", weather.alerts],
+    ["/api/places", createPlaceHandler(options)],
   ]);
 
   return createServer(async (request, response) => {
-    const { pathname } = new URL(request.url, "http://localhost");
+    const url = new URL(request.url, "http://localhost");
+    const { pathname } = url;
     const send = (status, body, contentType = "text/plain") => {
       response.writeHead(status, { "Content-Type": contentType, "X-Content-Type-Options": "nosniff" });
       response.end(request.method === "HEAD" ? undefined : body);
     };
     if (!["GET", "HEAD"].includes(request.method)) { send(405, "Metode tidak didukung."); return; }
-    const weatherHandler = weatherRoutes.get(pathname);
-    if (weatherHandler) {
-      const result = await weatherHandler();
-      send(result.status, await result.text(), result.headers.get("content-type"));
+    const handler = apiRoutes.get(pathname);
+    if (handler) {
+      const result = await handler(url);
+      response.writeHead(result.status, { ...Object.fromEntries(result.headers), "X-Content-Type-Options": "nosniff" });
+      response.end(request.method === "HEAD" ? undefined : await result.text());
       return;
     }
     if (pathname === "/favicon.ico") { send(204); return; }

@@ -13,6 +13,10 @@ npm start
 
 Buka `http://127.0.0.1:8780/`. Jalankan `npm test` untuk memeriksa aturan risiko, agregasi prakiraan, dan respons API. Saat menjalankan di platform hosting, gunakan `HOST=0.0.0.0` dan nilai `PORT` yang diberikan platform. Prakiraan, peringatan BMKG, dan peta jalan memerlukan koneksi internet.
 
+## Deploy ke Vercel
+
+Impor repositori dengan root directory di folder proyek. `vercel.json` memakai preset **Other**, menjalankan `npm run build` untuk menyalin aset Leaflet dari paket npm, dan menerbitkan folder `public`. Vercel Functions melayani `GET /api/forecast` serta `GET /api/weather-alerts`.
+
 ## Mencoba demo
 
 1. Ketik `Cawang` di **Cari kelurahan** dan pilih hasilnya untuk memperbesar lokasi di peta. Pencarian juga memuat 46 kelurahan sekitar, dengan status **Di luar pantauan** saat dipilih.
@@ -26,7 +30,7 @@ Buka `http://127.0.0.1:8780/`. Jalankan `npm test` untuk memeriksa aturan risiko
 - `public/index.html`, `styles.css`, dan `app.mjs` menyusun dashboard dan menggambar poligon GeoJSON dengan Leaflet. Mode simulasi dan riwayat menggunakan data yang ikut disimpan bersama aplikasi.
 - `public/location-search.mjs` mencocokkan nama kelurahan, kecamatan, dan kota dari daftar lokal. Pilihan hasil memindahkan peta ke poligon yang sesuai.
 - `public/risk.mjs` mendefinisikan kelurahan, skenario, kategori, dan aturan risiko yang digunakan bersama oleh browser dan server.
-- `server.mjs` melayani halaman dan aset. `GET /api/forecast` mengambil prakiraan per jam, memeriksa kelengkapan, dan menjumlahkan 24 jam curah hujan. `GET /api/weather-alerts` menyediakan umpan BMKG yang ditampilkan browser. Prakiraan disimpan di memori selama 15 menit dan umpan selama lima menit.
+- `server.mjs` melayani halaman dan API saat dijalankan secara lokal. Di Vercel, file dalam `api/` menggunakan logika yang sama dari `lib/weather.mjs`. Prakiraan dijumlahkan untuk 24 jam dan disimpan di memori selama 15 menit. Umpan BMKG disimpan selama lima menit.
 - `public/data/areas.geojson` menyimpan batas empat kelurahan. `context.geojson` menyimpan batas wilayah sekitar. `history.json` menyimpan tiga tanggal dengan titik genangan tercatat serta jumlah hujan dari arsip prakiraan.
 
 ## Metode dan keterbatasan

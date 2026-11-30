@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { test } from "node:test";
 import { estimateRisk } from "../public/risk.mjs";
-import { createNoahServer, summarizeRain } from "../server.mjs";
+import { createNoahServer } from "../server.mjs";
+import { summarizeRain } from "../lib/weather.mjs";
 
 const now = Date.parse("2025-03-01T02:30:00Z");
 const first = Date.parse("2025-03-01T02:00:00Z") / 1000;
